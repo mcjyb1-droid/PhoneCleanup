@@ -1,0 +1,43 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Build app (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project PhoneCleanup.xcodeproj -target PhoneCleanup \
+            -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Show errors
+        if: failure()
+        run: |
+          { echo "### 빌드 오류"; echo '```'; grep -E "error:" build.log | sort -u | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/PhoneCleanup.app Payload/
+          zip -qry PhoneCleanup.ipa Payload
+          ls -lh PhoneCleanup.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneCleanup-ipa
+          path: PhoneCleanup.ipa
+          retention-days: 30
